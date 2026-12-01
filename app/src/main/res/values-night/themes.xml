@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TaichungBus" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101614</item>
+        <item name="android:statusBarColor">#0F766E</item>
+        <item name="android:navigationBarColor">#101614</item>
+    </style>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 介面全部由 Compose 繪製，這裡只負責啟動視窗底色與狀態列。 -->
+    <style name="Theme.TaichungBus" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@color/brand</item>
+        <item name="android:navigationBarColor">@color/window_background</item>
+    </style>
+</resources>
