@@ -24,8 +24,9 @@
 
 ## 安裝
 
-- 已簽章 APK 放在 [`dist/`](dist/)（例：`taichung-bus-1.2.apk`），下載後允許「安裝未知來源」即可。
-- 或從 GitHub Actions 的 artifact 取得。
+- 到 [Releases](https://github.com/NateYeh/taichung_bus/releases) 下載最新的 `taichung-bus-x.y.apk`，
+  允許「安裝未知來源」即可安裝；同一簽章可直接覆蓋更新。
+- 只想要最新開發版：從 GitHub Actions 的 artifact 取得（保留 90 天）。
 
 ## 建置
 
@@ -40,7 +41,17 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew assembleRelease   # 簽章版；沒有 keystore.properties 時會退回 debug 簽章
 ```
 
-輸出：`app/build/outputs/apk/release/app-release.apk`
+輸出：`app/build/outputs/apk/release/app-release.apk`（不進版控，發佈時上傳到 Release）
+
+### 發佈
+
+```bash
+./gradlew assembleRelease
+sh scripts/release.sh          # 版本號取自 versionName，自動開 tag、建 Release、上傳 APK
+```
+
+發佈腳本需要 GitHub token（fine-grained PAT，權限只有 Contents: Read and write）：
+放在 `~/.config/taichung_bus/github_pat`，或用 `GITHUB_TOKEN` 環境變數傳入。
 
 ### 簽章
 
