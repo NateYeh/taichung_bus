@@ -24,7 +24,7 @@
 
 ## 安裝
 
-- 已簽章 APK 放在 [`dist/`](dist/)（例：`taichung-bus-1.1.apk`），下載後允許「安裝未知來源」即可。
+- 已簽章 APK 放在 [`dist/`](dist/)（例：`taichung-bus-1.2.apk`），下載後允許「安裝未知來源」即可。
 - 或從 GitHub Actions 的 artifact 取得。
 
 ## 建置

@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
@@ -38,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +69,14 @@ fun RouteScreen(
         try {
             route = BusRepository.route(target.id)
             directions = BusRepository.routeDirections(target.id)
-            goBack = directions.firstOrNull { it.goBack == target.goBack }?.goBack
+            // 從收藏或站牌跳來時，優先選「包含目標站牌」的方向，其次才用指定方向
+            val highlight = target.highlightStationId
+            val hasHighlight: (RouteDirection) -> Boolean = { dir ->
+                highlight != null && dir.stops.any { stop -> stop.stationId == highlight }
+            }
+            goBack = directions.firstOrNull { it.goBack == target.goBack && (highlight == null || hasHighlight(it)) }?.goBack
+                ?: directions.firstOrNull(hasHighlight)?.goBack
+                ?: directions.firstOrNull { it.goBack == target.goBack }?.goBack
                 ?: directions.firstOrNull()?.goBack
                 ?: 1
         } catch (e: Exception) {
@@ -121,7 +127,8 @@ fun RouteScreen(
             val index = target.highlightStationId?.let { id ->
                 direction.stops.indexOfFirst { it.stationId == id }
             } ?: -1
-            if (index > 2) listState.animateScrollToItem(index)
+            // 停在目標站上方兩站，保留前後文
+            if (index > 0) listState.animateScrollToItem(maxOf(0, index - 2))
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -145,91 +152,94 @@ fun RouteScreen(
                 }
             }
 
+            // 逐站各自是一個 item：收藏跳轉時才能用 scrollToItem 精準停在該站
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
             ) {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    ) {
-                        Column {
-                            direction.stops.forEachIndexed { index, stop ->
-                                val eta = etas["${direction.goBack}:${stop.orderNo}"]
-                                val highlighted = stop.stationId == target.highlightStationId
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            if (highlighted) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                androidx.compose.ui.graphics.Color.Transparent
-                                            }
-                                        )
-                                        .clickable {
-                                            onOpenStop(Station(stop.stationId, stop.name, 0.0, 0.0))
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(end = 10.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = "${index + 1}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Text(
-                                        text = stop.name,
-                                        modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (eta == null) {
-                                        Text(
-                                            text = "—",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    } else {
-                                        EtaBlock(eta, modifier = Modifier.padding(start = 8.dp))
-                                    }
-                                    val favorite = BusFavorite(
-                                        routeId = target.id,
-                                        routeName = route?.name ?: target.name,
-                                        goBack = direction.goBack,
-                                        toward = direction.stops.lastOrNull()?.let { "往 ${it.name}" }.orEmpty(),
-                                        stationId = stop.stationId,
-                                        stationName = stop.name,
-                                    )
-                                    val saved = FavStore.containsInActive(favorite.key)
-                                    IconButton(
-                                        onClick = {
-                                            val added = FavStore.toggleInActive(favorite)
-                                            val listName = FavStore.active?.name.orEmpty()
-                                            val message = if (added) "已加入「$listName」" else "已移除收藏"
-                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                        },
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (saved) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                            contentDescription = if (saved) "移除收藏" else "加入收藏",
-                                            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                itemsIndexed(
+                    items = direction.stops,
+                    key = { _, stop -> "${direction.goBack}:${stop.orderNo}" },
+                ) { index, stop ->
+                    val eta = etas["${direction.goBack}:${stop.orderNo}"]
+                    val highlighted = stop.stationId == target.highlightStationId
+                    val shape = RoundedCornerShape(
+                        topStart = if (index == 0) 12.dp else 0.dp,
+                        topEnd = if (index == 0) 12.dp else 0.dp,
+                        bottomStart = if (index == direction.stops.lastIndex) 12.dp else 0.dp,
+                        bottomEnd = if (index == direction.stops.lastIndex) 12.dp else 0.dp,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(
+                                if (highlighted) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
                                 }
-                                if (index != direction.stops.lastIndex) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
+                            )
+                            .clickable {
+                                onOpenStop(Station(stop.stationId, stop.name, 0.0, 0.0))
                             }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(end = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${index + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
+                        Text(
+                            text = stop.name,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (eta == null) {
+                            Text(
+                                text = "—",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            EtaBlock(eta, modifier = Modifier.padding(start = 8.dp))
+                        }
+                        val favorite = BusFavorite(
+                            routeId = target.id,
+                            routeName = route?.name ?: target.name,
+                            goBack = direction.goBack,
+                            toward = direction.stops.lastOrNull()?.let { "往 ${it.name}" }.orEmpty(),
+                            stationId = stop.stationId,
+                            stationName = stop.name,
+                        )
+                        val saved = FavStore.containsInActive(favorite.key)
+                        IconButton(
+                            onClick = {
+                                val added = FavStore.toggleInActive(favorite)
+                                val listName = FavStore.active?.name.orEmpty()
+                                val message = if (added) "已加入「$listName」" else "已移除收藏"
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (saved) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                contentDescription = if (saved) "移除收藏" else "加入收藏",
+                                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (index != direction.stops.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
